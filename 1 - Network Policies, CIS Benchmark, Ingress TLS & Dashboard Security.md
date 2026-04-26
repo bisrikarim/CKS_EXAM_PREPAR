@@ -1,13 +1,88 @@
 ## 1. Network Policies
 
+### Setup initial — Créer l'environnement de test
+
+Avant toute manipulation, créer les objets de base (namespace + 3 Pods) :
+
+```yaml
+# Fichier : setup.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  labels:
+    app: orion       # Label utilisé plus tard dans les NetworkPolicies (namespaceSelector)
+  name: g04
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    tier: backend    # Label clé pour la sélection dans les NetworkPolicies
+  name: backend
+  namespace: g04
+spec:
+  containers:
+  - image: bmuschko/nodejs-hello-world:1.0.0
+    name: hello
+    ports:
+    - containerPort: 3000   # Port exposé par l'app Node.js
+  restartPolicy: Never
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    tier: frontend
+  name: frontend
+  namespace: g04
+spec:
+  containers:
+  - image: alpine
+    name: frontend
+    args:
+    - /bin/sh
+    - -c
+    - while true; do sleep 5; done;   # Boucle infinie pour garder le Pod actif
+  restartPolicy: Never
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    tier: outside
+  name: other          # Pod dans le namespace "default" — simule un Pod externe
+spec:
+  containers:
+  - image: alpine
+    name: other
+    args:
+    - /bin/sh
+    - -c
+    - while true; do sleep 5; done;
+  restartPolicy: Never
+```
+
+```bash
+# Créer tous les objets
+kubectl apply -f setup.yaml
+
+# Vérifier les Pods et leurs IPs dans g04
+kubectl get pods -n g04 -o wide
+# → backend  : IP ex. 10.0.0.43
+# → frontend : IP ex. 10.0.0.193
+
+# Vérifier le Pod dans le namespace default
+kubectl get pods
+# → other   Running
+```
+
+---
+
 ### Comportement par défaut
 
 Sans NetworkPolicy, **tout Pod peut communiquer avec tout autre Pod**, quel que soit le namespace.
 
 ```bash
-# Vérifier les IPs des Pods
-kubectl get pods -n g04 -o wide
-
 # Tester la connectivité depuis un Pod
 kubectl exec frontend -it -n g04 -- /bin/sh
 wget --spider --timeout=1 10.0.0.43:3000  # → remote file exists (pas de restriction)
